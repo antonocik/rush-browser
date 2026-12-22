@@ -75,22 +75,22 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  macos:
-    name: desktop · macos (arm64 + intel)
+  apple:
+    name: apple · macos + ios
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios
 
-      - name: Build both slices
+      - name: Build macOS slices
         run: |
           cargo build --release --locked --target aarch64-apple-darwin --bin rush-browser
           cargo build --release --locked --target x86_64-apple-darwin --bin rush-browser
 
-      - name: Package
+      - name: Package macOS
         run: |
           set -euo pipefail
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -102,10 +102,47 @@ jobs:
             tar -czf "dist/$name.tar.gz" -C dist "$name"
           done
 
+      - name: Build iOS static library
+        run: |
+          cargo build --release --locked --target aarch64-apple-ios --lib
+          ls -la target/aarch64-apple-ios/release/librush_browser.a
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: mobile/ios
+        run: xcodegen generate
+
+      - name: Build iOS app (unsigned)
+        working-directory: mobile/ios
+        run: |
+          xcodebuild \
+            -project Rush.xcodeproj \
+            -scheme Rush \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package iOS app
+        run: |
+          cd mobile/ios/build/Build/Products/Release-iphoneos
+          ditto -c -k --sequesterRsrc --keepParent Rush.app "$GITHUB_WORKSPACE/rush-ios-unsigned.zip"
+
       - uses: actions/upload-artifact@v4
         with:
           name: rush-macos
           path: dist/*.tar.gz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rush-ios-app
+          path: rush-ios-unsigned.zip
           if-no-files-found: error
 
   android:
@@ -159,53 +196,6 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  ios:
-    name: ios · app
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-
-      - name: Build Rust static library for iOS
-        run: |
-          cargo build --release --target aarch64-apple-ios --lib
-          ls -la target/aarch64-apple-ios/release/librush_browser.a
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        working-directory: mobile/ios
-        run: xcodegen generate
-
-      - name: Build app (unsigned)
-        working-directory: mobile/ios
-        run: |
-          xcodebuild \
-            -project Rush.xcodeproj \
-            -scheme Rush \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Package app bundle
-        run: |
-          cd mobile/ios/build/Build/Products/Release-iphoneos
-          ditto -c -k --sequesterRsrc --keepParent Rush.app "$GITHUB_WORKSPACE/rush-ios-unsigned.zip"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rush-ios-app
-          path: rush-ios-unsigned.zip
-          if-no-files-found: error
-
   pages:
     name: pages · demo statis
     if: github.event_name == 'push' && (github.ref == 'refs/heads/rush-browser' || github.ref == 'refs/heads/main')
@@ -234,7 +224,7 @@ jobs:
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, macos, android, ios]
+    needs: [desktop, apple, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
