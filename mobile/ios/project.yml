@@ -26,12 +26,9 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_OBJC_BRIDGING_HEADER: Rush/Rush-Bridging-Header.h
         TARGETED_DEVICE_FAMILY: "1,2"
-        LIBRARY_SEARCH_PATHS:
-          - $(inherited)
-          - $(SRCROOT)/../../target/aarch64-apple-ios/release
         OTHER_LDFLAGS:
           - $(inherited)
-          - -lrush_browser
+          - $(SRCROOT)/../../target/aarch64-apple-ios/release/librush_browser.a
           - -framework
           - Security
           - -framework
