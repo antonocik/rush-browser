@@ -4,7 +4,11 @@ on:
   push:
     branches: [rush-browser, main]
     tags: ["v*"]
+    paths-ignore:
+      - "**.md"
   pull_request:
+    paths-ignore:
+      - "**.md"
   workflow_dispatch:
 
 concurrency:

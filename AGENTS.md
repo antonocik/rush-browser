@@ -57,6 +57,14 @@ cargo build --release --target aarch64-apple-ios --lib
 The crate is both a library and a binary, so `crate-type` stays `["rlib", "cdylib", "staticlib"]`
 — dropping `staticlib` breaks the iOS link and dropping `cdylib` breaks `cargo ndk`.
 
+Link the iOS target against `librush_browser.a` by path, never with `-lrush_browser`: the same
+`cargo build --lib` run also emits `librush_browser.dylib`, and the linker prefers it, which puts
+the engine outside the `.app` and makes the binary launch-fail on device.
+
+macOS runners are the bottleneck: the `apple` job can sit queued for 15 minutes and then be
+cancelled for lack of capacity. Rerun the failed job (`gh run rerun <id> --failed`) until a runner
+picks it up; the Linux, Windows and Android jobs finish in a couple of minutes.
+
 ## Frontend modes
 
 `app.js` runs in two modes. Server mode (default) proxies pages through `/api/page` and persists
