@@ -14,6 +14,7 @@ concurrency:
 jobs:
   desktop:
     name: desktop · ${{ matrix.target }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -77,6 +78,7 @@ jobs:
 
   apple:
     name: apple · macos + ios
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -131,7 +133,8 @@ jobs:
       - name: Package iOS app
         run: |
           cd mobile/ios/build/Build/Products/Release-iphoneos
-          ditto -c -k --sequesterRsrc --keepParent Rush.app "$GITHUB_WORKSPACE/rush-ios-unsigned.zip"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$GITHUB_WORKSPACE/Cargo.toml" | head -1)
+          ditto -c -k --sequesterRsrc --keepParent Rush.app "$GITHUB_WORKSPACE/dist/rush-${version}-ios-unsigned.zip"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -142,11 +145,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rush-ios-app
-          path: rush-ios-unsigned.zip
+          path: dist/*ios-unsigned.zip
           if-no-files-found: error
 
   android:
     name: android · apk
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -190,10 +194,17 @@ jobs:
         working-directory: mobile/android
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/rush-${version}-android.apk"
+
       - uses: actions/upload-artifact@v4
         with:
           name: rush-android-apk
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          path: dist/*.apk
           if-no-files-found: error
 
   pages:
@@ -224,16 +235,26 @@ jobs:
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, apple, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
+      - name: Pull artifacts from the newest green build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml \
+            --branch rush-browser --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+          echo "mengambil artifact dari run $run_id"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --dir dist
+          find dist -type f | sort
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/**/*.tar.gz
+            dist/**/*.zip
+            dist/**/*.apk
