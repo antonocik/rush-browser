@@ -22,12 +22,48 @@ curl "localhost:12000/api/page?url=http%3A%2F%2F127.0.0.1%2F"   # must be reject
 
 ## Layout
 
-- `src/main.rs` — Axum router: static files, `/api/health`, history and bookmark endpoints.
+- `src/lib.rs` — Axum router, embedded `static/` assets (rust-embed), `serve()`, `start_background()`,
+  the C entry point `rush_start_server()` for iOS and the JNI entry point for Android.
+- `src/main.rs` — desktop binary: logging, `Config::from_env()`, `serve()`.
 - `src/proxy.rs` — URL validation (no private/loopback targets, manual redirects), HTML rewriting
   (`<base>` injection, CSP meta stripping, click/submit shim), themed error page, favicon fetch + cache.
 - `src/store.rs` — JSON persistence in `data/history.json` and `data/bookmarks.json`.
 - `static/index.html`, `static/styles.css`, `static/app.js` — the whole UI (tabs, omnibox, panels,
   command palette, themes).
+- `mobile/android/` — Kotlin `MainActivity` hosting a WebView; `cargo ndk` drops `librush_browser.so`
+  into `app/src/main/jniLibs/` (git-ignored).
+- `mobile/ios/` — XcodeGen project (`project.yml`) with a SwiftUI `WKWebView` shell linked against
+  `target/aarch64-apple-ios/release/librush_browser.a`.
+- `scripts/build-pages.sh` — assembles `_site/` for the GitHub Pages demo.
+- `.github/workflows/build.yml` — desktop matrix (7 targets), Android APK, unsigned iOS `.app`,
+  Pages deployment, and tagged releases.
+
+## Building every platform
+
+```bash
+cargo build --release                       # host desktop binary
+cargo build --release --lib                 # cdylib + staticlib (mobile wrappers link these)
+
+# Android
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+  -o mobile/android/app/src/main/jniLibs build --release --lib
+(cd mobile/android && gradle assembleDebug)
+
+# iOS (macOS only)
+cargo build --release --target aarch64-apple-ios --lib
+(cd mobile/ios && xcodegen generate && xcodebuild -scheme Rush -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build)
+```
+
+The crate is both a library and a binary, so `crate-type` stays `["rlib", "cdylib", "staticlib"]`
+— dropping `staticlib` breaks the iOS link and dropping `cdylib` breaks `cargo ndk`.
+
+## Frontend modes
+
+`app.js` runs in two modes. Server mode (default) proxies pages through `/api/page` and persists
+history/bookmarks through `/api/*`. Static mode is switched on by `window.RUSH_MODE = "static"`
+(injected by `scripts/build-pages.sh`) for the GitHub Pages demo: pages load in the iframe directly,
+history/bookmarks live in `localStorage`, and favicons come from DuckDuckGo. Every new API call needs
+both implementations.
 
 ## Conventions
 

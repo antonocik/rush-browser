@@ -3,7 +3,6 @@ package dev.rush.browser
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
-import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,7 +41,7 @@ class MainActivity : Activity() {
         web.webChromeClient = WebChromeClient()
         web.webViewClient = WebViewClient()
 
-        setContentView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setContentView(web)
         webView = web
         web.loadUrl(START_URL)
 

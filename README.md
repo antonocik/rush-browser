@@ -41,7 +41,7 @@ Variabel lingkungan yang dikenal:
 | --- | --- | --- |
 | `PORT` | `12000` | Port HTTP |
 | `RUSH_DATA_DIR` | `data` | Lokasi `history.json` dan `bookmarks.json` |
-| `RUSH_STATIC_DIR` | `static` | Lokasi berkas antarmuka |
+| `RUSH_STATIC_DIR` | `static` | Lokasi berkas antarmuka (aset tertanam dipakai bila tidak ada) |
 
 ## API
 
@@ -72,16 +72,84 @@ langsung setelah `load`, sehingga tab selalu menampilkan judul yang benar.
 `ctrl T` tab baru · `ctrl W` tutup tab · `ctrl L` bilah alamat · `ctrl R` muat ulang ·
 `ctrl K` palet · `ctrl B` panel · `ctrl D` markahi · `alt ←/→` maju–mundur · `ctrl 1–9` pindah tab
 
+## Semua platform
+
+Mesin yang sama dipakai di mana-mana. `cargo build` menghasilkan binari desktop; di Android dan
+iOS kode yang sama dikompilasi menjadi pustaka dan dijalankan di dalam aplikasi pembungkus, lalu
+antarmuka dimuat dari `127.0.0.1`.
+
+| Platform | Target | Berkas keluaran |
+| --- | --- | --- |
+| Linux x86_64 | `x86_64-unknown-linux-gnu` | `rush-browser` |
+| Linux x86_64 (statis) | `x86_64-unknown-linux-musl` | `rush-browser` |
+| Linux arm64 | `aarch64-unknown-linux-gnu` | `rush-browser` |
+| Windows x86_64 | `x86_64-pc-windows-msvc` | `rush-browser.exe` |
+| Windows arm64 | `aarch64-pc-windows-msvc` | `rush-browser.exe` |
+| macOS Apple Silicon | `aarch64-apple-darwin` | `rush-browser` |
+| macOS Intel | `x86_64-apple-darwin` | `rush-browser` |
+| Android 7+ | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `rush-android.apk` |
+| iOS 15+ | `aarch64-apple-ios` | `Rush.app` (tanpa tanda tangan) |
+
+Semua keluaran itu dibangun otomatis oleh `.github/workflows/build.yml` dan tersedia sebagai
+artifact setiap kali ada push. Push tag `v*` memaketkannya menjadi GitHub Release.
+
+### Android
+
+```bash
+cargo install cargo-ndk
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+  -o mobile/android/app/src/main/jniLibs build --release --lib
+
+cd mobile/android && gradle assembleDebug
+# APK: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`MainActivity` memuat `librush_browser.so`, memanggil `rushStart(12000, filesDir)` lewat JNI, lalu
+menampilkan `http://127.0.0.1:12000/` di WebView.
+
+### iOS
+
+```bash
+rustup target add aarch64-apple-ios
+cargo build --release --target aarch64-apple-ios --lib   # librush_browser.a
+
+brew install xcodegen
+cd mobile/ios && xcodegen generate
+open Rush.xcodeproj   # pilih tim penandatangan, lalu jalankan di perangkat
+```
+
+`RushServer.swift` memanggil `rush_start_server()` dari pustaka statis Rust, dan `RushWebView`
+memuat alamat loopback dengan beberapa kali percobaan ulang sampai mesin siap.
+
+### Demo statis (GitHub Pages)
+
+<https://antonocik.github.io/rush-browser/> menyajikan antarmuka yang sama tanpa backend: halaman
+dimuat langsung di iframe, riwayat dan markah disimpan di `localStorage` peramban. Bangun ulang
+direktori keluaran dengan:
+
+```bash
+./scripts/build-pages.sh   # hasil di _site/
+```
+
 ## Struktur
 
 ```
-src/main.rs    router Axum, endpoint riwayat & markah
+src/lib.rs     router Axum, endpoint riwayat & markah, aset tertanam, titik masuk C/JNI
+src/main.rs    binari desktop: konfigurasi + serve
 src/proxy.rs   validasi URL, fetch, rewrite HTML, halaman galat, favicon
 src/store.rs   penyimpanan JSON untuk riwayat dan markah
 static/        antarmuka: index.html, styles.css, app.js
+mobile/android Kotak WebView + JNI (Kotlin)
+mobile/ios     Aplikasi SwiftUI + WKWebView (XcodeGen)
+scripts/       build-pages.sh
 ```
 
 ## Batasan
+
+Versi Android dan iOS menjalankan WebView sistem, jadi perilakunya mengikuti WebView perangkat —
+bukan Chromium bawaan seperti di desktop.
 
 Beberapa situs memang tidak bisa dipakai penuh di dalam iframe: yang bergantung pada `localStorage`
 per-origin, service worker, atau alur login pihak ketiga (mis. Google) akan menolak atau berperilaku
