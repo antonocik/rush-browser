@@ -87,11 +87,30 @@ antarmuka dimuat dari `127.0.0.1`.
 | Windows arm64 | `aarch64-pc-windows-msvc` | `rush-browser.exe` |
 | macOS Apple Silicon | `aarch64-apple-darwin` | `rush-browser` |
 | macOS Intel | `x86_64-apple-darwin` | `rush-browser` |
-| Android 7+ | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `rush-android.apk` |
-| iOS 15+ | `aarch64-apple-ios` | `Rush.app` (tanpa tanda tangan) |
+| Android 7+ | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `rush-0.1.0-android.apk` |
+| iOS 15+ | `aarch64-apple-ios` | `rush-0.1.0-ios-unsigned.zip` |
 
 Semua keluaran itu dibangun otomatis oleh `.github/workflows/build.yml` dan tersedia sebagai
-artifact setiap kali ada push. Push tag `v*` memaketkannya menjadi GitHub Release.
+artifact setiap kali ada push.
+
+### Unduhan siap pakai
+
+Keluaran terbaru ada di [Releases](https://github.com/antonocik/rush-browser/releases/latest):
+
+| Berkas | Untuk |
+| --- | --- |
+| `rush-0.1.0-x86_64-unknown-linux-gnu.tar.gz` | Linux x86_64 |
+| `rush-0.1.0-x86_64-unknown-linux-musl.tar.gz` | Linux statis (Alpine, container) |
+| `rush-0.1.0-aarch64-unknown-linux-gnu.tar.gz` | Linux arm64 |
+| `rush-0.1.0-x86_64-pc-windows-msvc.zip` | Windows x64 |
+| `rush-0.1.0-aarch64-pc-windows-msvc.zip` | Windows on ARM |
+| `rush-0.1.0-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
+| `rush-0.1.0-x86_64-apple-darwin.tar.gz` | macOS Intel |
+| `rush-0.1.0-android.apk` | Android 7+ (ditandatangani kunci debug) |
+| `rush-0.1.0-ios-unsigned.zip` | iOS 15+, `Rush.app` tanpa tanda tangan |
+
+Push tag `v*` tidak membangun ulang: job `release` mengambil artifact dari build hijau terakhir lalu
+melampirkannya ke Release.
 
 ### Android
 
