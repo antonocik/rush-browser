@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 description = "Rush — a small, fast browser shell powered by Rust"
 
+[lib]
+name = "rush_browser"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
 [dependencies]
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
@@ -11,10 +15,13 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
-tower-http = { version = "0.5", features = ["fs"] }
+rust-embed = "8"
 regex-lite = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 
 [profile.release]
 opt-level = 2

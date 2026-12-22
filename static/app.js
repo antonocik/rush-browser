@@ -30,12 +30,16 @@ const state = {
   closed: [],
   palette: { open: false, items: [], index: 0 },
   lastRecorded: null,
+  noticeDismissed: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const el = {
+  frameNotice: document.getElementById("frameNotice"),
+  openDirect: document.getElementById("openDirect"),
+  dismissNotice: document.getElementById("dismissNotice"),
   tabs: $("#tabs"),
   views: $("#views"),
   omnibox: $("#omnibox"),
@@ -105,8 +109,14 @@ function normalizeUrl(input) {
   return ENGINES[state.settings.engine](raw);
 }
 
+const MODE = window.RUSH_MODE === "static" ? "static" : "server";
+
 function faviconUrl(url) {
   if (!url) return null;
+  if (MODE === "static") {
+    const host = hostOf(url);
+    return host ? `https://icons.duckduckgo.com/ip3/${host}.ico` : null;
+  }
   return `/api/favicon?url=${encodeURIComponent(url)}`;
 }
 
@@ -132,7 +142,67 @@ function icon(id, cls = "ic") {
 
 /* ── api ─────────────────────────────────────────────────────────────── */
 
-const api = {
+const STATIC_KEYS = { history: "rush.history", bookmarks: "rush.bookmarks" };
+
+function readLocal(key) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocal(key, items) {
+  try {
+    localStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    /* kuota penuh — abaikan */
+  }
+}
+
+function staticEntry(url, title) {
+  return { id: Date.now() + Math.floor(Math.random() * 1000), url, title, host: hostOf(url), ts: Date.now() };
+}
+
+const staticApi = {
+  async getHistory() {
+    return readLocal(STATIC_KEYS.history);
+  },
+  async getBookmarks() {
+    return readLocal(STATIC_KEYS.bookmarks);
+  },
+  async addHistory(url, title) {
+    const items = readLocal(STATIC_KEYS.history).filter((entry) => entry.url !== url);
+    items.unshift(staticEntry(url, title));
+    const trimmed = items.slice(0, 400);
+    writeLocal(STATIC_KEYS.history, trimmed);
+    state.history = trimmed;
+  },
+  async removeHistory(id) {
+    const items = readLocal(STATIC_KEYS.history).filter((entry) => entry.id !== id);
+    writeLocal(STATIC_KEYS.history, items);
+    state.history = items;
+  },
+  async clearHistory() {
+    writeLocal(STATIC_KEYS.history, []);
+    state.history = [];
+  },
+  async addBookmark(url, title) {
+    const items = readLocal(STATIC_KEYS.bookmarks).filter((entry) => entry.url !== url);
+    items.unshift(staticEntry(url, title));
+    writeLocal(STATIC_KEYS.bookmarks, items);
+    state.bookmarks = items;
+    return true;
+  },
+  async removeBookmark(id) {
+    const items = readLocal(STATIC_KEYS.bookmarks).filter((entry) => entry.id !== id);
+    writeLocal(STATIC_KEYS.bookmarks, items);
+    state.bookmarks = items;
+  },
+};
+
+const serverApi = {
   async getHistory() {
     const res = await fetch("/api/history");
     return res.ok ? res.json() : [];
@@ -147,7 +217,7 @@ const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, title }),
     });
-    state.history = await api.getHistory();
+    state.history = await serverApi.getHistory();
   },
   async removeHistory(id) {
     await fetch(`/api/history/${id}`, { method: "DELETE" });
@@ -163,7 +233,7 @@ const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, title }),
     });
-    state.bookmarks = await api.getBookmarks();
+    state.bookmarks = await serverApi.getBookmarks();
     return res.ok;
   },
   async removeBookmark(id) {
@@ -171,6 +241,8 @@ const api = {
     state.bookmarks = state.bookmarks.filter((entry) => entry.id !== id);
   },
 };
+
+const api = MODE === "static" ? staticApi : serverApi;
 
 /* ── settings & theme ────────────────────────────────────────────────── */
 
@@ -350,6 +422,7 @@ function showStartPage(tab) {
   tab.url = "";
   tab.title = "Tab baru";
   tab.favicon = null;
+  updateFrameNotice(null);
   renderTabs();
   syncOmnibox();
   updateNavButtons();
@@ -402,7 +475,10 @@ function navigate(tab, rawUrl, options = {}) {
   }
 
   const iframe = ensureIframe(tab);
-  iframe.src = `/api/page?url=${encodeURIComponent(url)}&theme=${document.documentElement.dataset.theme}`;
+  iframe.src =
+    MODE === "static"
+      ? url
+      : `/api/page?url=${encodeURIComponent(url)}&theme=${document.documentElement.dataset.theme}`;
 
   startProgress();
   renderTabs();
@@ -411,16 +487,24 @@ function navigate(tab, rawUrl, options = {}) {
   updateStar();
 }
 
+function updateFrameNotice(tab) {
+  if (MODE !== "static" || !el.frameNotice) return;
+  const visible = Boolean(tab && tab.url) && !state.noticeDismissed;
+  el.frameNotice.hidden = !visible;
+  if (visible) el.frameNotice.dataset.url = tab.url;
+}
+
 function onFrameLoad(tab) {
   tab.loading = false;
   finishProgress();
+  updateFrameNotice(tab);
   const iframe = tab.view.querySelector("iframe");
   try {
     const doc = iframe.contentDocument;
     const baseMeta = doc && doc.querySelector('meta[name="rush-base"]');
-    if (!baseMeta) return;
+    if (!baseMeta && MODE !== "static") return;
     if (doc) {
-      if (baseMeta.content && baseMeta.content !== tab.url) {
+      if (baseMeta && baseMeta.content && baseMeta.content !== tab.url) {
         tab.url = baseMeta.content;
         if (tab.index >= 0) tab.stack[tab.index] = baseMeta.content;
       }
@@ -981,6 +1065,18 @@ function wireEvents() {
 
 /* ── boot ────────────────────────────────────────────────────────────── */
 
+function wireFrameNotice() {
+  if (!el.frameNotice) return;
+  el.openDirect?.addEventListener("click", () => {
+    const url = el.frameNotice.dataset.url;
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+  });
+  el.dismissNotice?.addEventListener("click", () => {
+    state.noticeDismissed = true;
+    el.frameNotice.hidden = true;
+  });
+}
+
 async function boot() {
   loadSettings();
   wireEvents();
@@ -996,6 +1092,14 @@ async function boot() {
 
   createTab({ focus: false });
   setInterval(updateClocks, 15000);
+  wireFrameNotice();
+
+  document.documentElement.dataset.mode = MODE;
+
+  if (MODE === "static") {
+    el.healthLine.textContent = "mesin statis · tanpa proksi";
+    return;
+  }
 
   fetch("/api/health")
     .then((res) => res.json())
