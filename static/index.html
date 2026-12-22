@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="id" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rush</title>
+<meta name="description" content="Rush — peramban ringan dengan mesin Rust.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2317150f'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23f2ece0' text-anchor='middle'%3Er%3C/text%3E%3Ccircle cx='25' cy='21' r='2' fill='%23c2431c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.6-5.4M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5.2 5.6.7-4.1 3.9 1.1 5.6-5-2.8-5 2.8 1.1-5.6L4 9.9l5.6-.7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-star-fill" viewBox="0 0 24 24"><path d="M12 4l2.4 5.2 5.6.7-4.1 3.9 1.1 5.6-5-2.8-5 2.8 1.1-5.6L4 9.9l5.6-.7z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.6 15.6 20 20" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.6L7 20z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 12h16M12 4c2.4 2.2 3.6 5 3.6 8s-1.2 5.8-3.6 8c-2.4-2.2-3.6-5-3.6-8S9.6 6.2 12 4z" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <header class="chrome">
+    <div class="tabstrip">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Tab"></div>
+      <button class="tab-add" id="newTabBtn" title="Tab baru — Ctrl+T" aria-label="Tab baru">
+        <svg class="ic"><use href="#i-plus"/></svg>
+      </button>
+      <div class="tabstrip-meta">
+        <span class="brand">rush<span class="dot">.</span></span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="nav-group">
+        <button class="icon-btn" id="backBtn" title="Kembali — Alt+←" aria-label="Kembali" disabled><svg class="ic"><use href="#i-back"/></svg></button>
+        <button class="icon-btn" id="fwdBtn" title="Maju — Alt+→" aria-label="Maju" disabled><svg class="ic"><use href="#i-fwd"/></svg></button>
+        <button class="icon-btn" id="reloadBtn" title="Muat ulang — Ctrl+R" aria-label="Muat ulang"><svg class="ic"><use href="#i-reload"/></svg></button>
+      </div>
+
+      <form class="omnibox" id="omniboxForm" autocomplete="off">
+        <span class="omnibox-badge" id="omniboxBadge"><svg class="ic"><use href="#i-search"/></svg></span>
+        <input id="omnibox" name="q" type="text" spellcheck="false" autocomplete="off"
+               placeholder="Cari di web atau ketik alamat…" aria-label="Cari atau masukkan alamat">
+        <span class="omnibox-key" id="omniboxKey">ctrl L</span>
+      </form>
+
+      <div class="toolbar-actions">
+        <button class="key-btn" id="paletteBtn" title="Palet perintah — Ctrl+K">ctrl K</button>
+        <button class="icon-btn" id="starBtn" title="Markahi halaman ini" aria-label="Markahi halaman"><svg class="ic"><use href="#i-star"/></svg></button>
+        <button class="icon-btn" id="panelBtn" title="Panel samping — Ctrl+B" aria-label="Panel samping"><svg class="ic"><use href="#i-panel"/></svg></button>
+        <button class="icon-btn" id="themeBtn" title="Ganti tema" aria-label="Ganti tema"><svg class="ic"><use href="#i-theme"/></svg></button>
+      </div>
+    </div>
+
+    <div class="bookmarks" id="bookmarksBar" aria-label="Markah"></div>
+  </header>
+
+  <main class="viewport" id="viewport">
+    <div class="views" id="views"></div>
+    <div class="progress" id="progress" aria-hidden="true"><span></span></div>
+  </main>
+
+  <aside class="panel" id="panel" aria-label="Panel samping" aria-hidden="true">
+    <div class="panel-head">
+      <div class="panel-tabs" role="tablist">
+        <button class="panel-tab is-active" data-panel="history" role="tab">Riwayat</button>
+        <button class="panel-tab" data-panel="bookmarks" role="tab">Markah</button>
+        <button class="panel-tab" data-panel="settings" role="tab">Setelan</button>
+      </div>
+      <button class="icon-btn" id="panelClose" aria-label="Tutup panel"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+
+    <section class="panel-body is-active" data-panel-body="history">
+      <div class="panel-search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input type="search" id="historySearch" placeholder="Saring riwayat…" aria-label="Saring riwayat">
+      </div>
+      <div class="list" id="historyList"></div>
+      <div class="panel-foot">
+        <button class="ghost-btn" id="clearHistory"><svg class="ic"><use href="#i-trash"/></svg> Hapus semua riwayat</button>
+      </div>
+    </section>
+
+    <section class="panel-body" data-panel-body="bookmarks">
+      <div class="list" id="bookmarkList"></div>
+      <div class="panel-foot">
+        <span class="muted" id="bookmarkCount">0 markah</span>
+      </div>
+    </section>
+
+    <section class="panel-body" data-panel-body="settings">
+      <div class="field">
+        <label for="themeSelect">Tema</label>
+        <select id="themeSelect">
+          <option value="paper">Kertas</option>
+          <option value="ink">Tinta</option>
+          <option value="auto">Ikuti sistem</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="engineSelect">Mesin pencari</label>
+        <select id="engineSelect">
+          <option value="bing">Bing</option>
+          <option value="duckduckgo">DuckDuckGo</option>
+          <option value="google">Google</option>
+          <option value="wikipedia">Wikipedia</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Mesin peramban</label>
+        <div class="readout" id="engineReadout">Rust · Axum · reqwest</div>
+      </div>
+      <div class="field">
+        <label>Pintasan</label>
+        <div class="keys">
+          <span><kbd>ctrl</kbd><kbd>T</kbd> tab baru</span>
+          <span><kbd>ctrl</kbd><kbd>W</kbd> tutup tab</span>
+          <span><kbd>ctrl</kbd><kbd>L</kbd> alamat</span>
+          <span><kbd>ctrl</kbd><kbd>R</kbd> muat ulang</span>
+          <span><kbd>ctrl</kbd><kbd>K</kbd> perintah</span>
+          <span><kbd>ctrl</kbd><kbd>B</kbd> panel</span>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <span class="muted" id="healthLine">memeriksa mesin…</span>
+      </div>
+    </section>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Palet perintah" hidden>
+    <div class="palette-box">
+      <div class="palette-input">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="paletteInput" type="text" placeholder="Ketik perintah, alamat, atau kata kunci…" aria-label="Palet perintah">
+        <kbd>esc</kbd>
+      </div>
+      <div class="palette-list" id="paletteList" role="listbox"></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</div>
+
+<template id="tpl-start">
+  <section class="start">
+    <div class="start-grain" aria-hidden="true"></div>
+    <div class="start-inner">
+      <header class="start-head">
+        <div class="start-kicker">peramban · mesin rust</div>
+        <div class="start-clock">
+          <span data-role="clock-time">--:--</span>
+          <span data-role="clock-date">—</span>
+        </div>
+      </header>
+
+      <div class="start-grid">
+        <div class="start-hero">
+          <h1 class="start-title">Mau ke <em>mana</em> hari ini?</h1>
+          <p class="start-sub">Ketik alamat, atau cari sesuatu di seluruh web. Setiap halaman melewati proksi Rust yang aman.</p>
+          <form class="start-search" data-role="start-search">
+            <input type="text" placeholder="wikipedia.org, rust-lang.org, atau “resep rendang”…" aria-label="Cari atau masukkan alamat" spellcheck="false">
+            <button type="submit" aria-label="Buka"><svg class="ic"><use href="#i-arrow"/></svg></button>
+          </form>
+          <div class="start-stats" data-role="stats"></div>
+        </div>
+
+        <aside class="index-card" aria-label="Ringkasan sesi">
+          <div class="index-card-head">
+            <span>kartu indeks</span>
+            <span class="index-card-no" data-role="card-no">01</span>
+          </div>
+          <dl class="index-card-body">
+            <div><dt>mesin</dt><dd>rust · axum</dd></div>
+            <div><dt>tema</dt><dd data-role="card-theme">kertas</dd></div>
+            <div><dt>pencarian</dt><dd data-role="card-engine">bing</dd></div>
+            <div><dt>tab</dt><dd data-role="card-tabs">1</dd></div>
+            <div><dt>markah</dt><dd data-role="card-marks">0</dd></div>
+          </dl>
+          <p class="index-card-note">Proksi menolak alamat lokal dan jaringan privat, lalu menyuntik ulang setiap tautan agar tetap di dalam peramban.</p>
+        </aside>
+      </div>
+
+      <div class="start-section">
+        <div class="section-label"><span>Jalan pintas</span><span class="rule"></span></div>
+        <div class="tiles" data-role="tiles"></div>
+      </div>
+
+      <div class="start-section">
+        <div class="section-label"><span>Terakhir dibuka</span><span class="rule"></span></div>
+        <div class="recent" data-role="recent"></div>
+      </div>
+
+      <footer class="start-foot">
+        <span>rush 0.1 — dibangun dengan rust, axum, dan iframe yang taat aturan</span>
+        <span class="start-foot-keys"><kbd>ctrl</kbd><kbd>K</kbd> palet perintah</span>
+      </footer>
+    </div>
+  </section>
+</template>
+
+<script src="/app.js"></script>
+</body>
+</html>
