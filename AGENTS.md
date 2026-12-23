@@ -116,6 +116,20 @@ macOS runners are the bottleneck: the `apple` job can sit queued for 15 minutes 
 cancelled for lack of capacity. Rerun the failed job (`gh run rerun <id> --failed`) until a runner
 picks it up; the Linux, Windows and Android jobs finish in a couple of minutes.
 
+## Release flow
+
+1. Green `build` run on `rush-browser` (all 8 jobs) — the `release` job copies artifacts from the
+   newest green run, so a red build means nothing to publish.
+2. `git tag -a vX.Y.Z && git push origin vX.Y.Z`; the tag run skips the build jobs and only
+   publishes the release.
+3. Rewrite the release body with `PATCH /repos/:owner/:repo/releases/:id` (Indonesian, first line
+   noting it was written by an AI agent on the owner's behalf).
+
+The PAT arrives in the user message, not in the environment: `GITHUB_TOKEN` and
+`OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` come back 401 here. Push with a one-shot credential helper
+(`GIT_CONFIG_VALUE_0='!f() { echo username=antonocik; echo password=$GITPUSH_TOKEN; }; f'`) rather
+than putting the token in the remote URL.
+
 ## Frontend modes
 
 `app.js` runs in two modes. Server mode (default) proxies pages through `/api/page` and persists
