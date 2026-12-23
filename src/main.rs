@@ -208,6 +208,8 @@ fn open_browser(url: &str) {
 
 #[cfg(all(windows, feature = "gui"))]
 fn init_logging() {
+    use std::io::Write;
+
     use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
     let path = Config::from_env().data_dir.join("rush.log");
