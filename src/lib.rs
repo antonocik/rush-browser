@@ -5,11 +5,13 @@ use std::sync::Arc;
 use axum::extract::{OriginalUri, Path, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 
+#[cfg(all(feature = "gui", not(any(target_os = "android", target_os = "ios"))))]
+pub mod gui;
 pub mod proxy;
 pub mod store;
 
@@ -23,7 +25,13 @@ struct Assets;
 struct AppState {
     store: Arc<Store>,
     static_dir: Option<PathBuf>,
+    /// Set by the window shell: a second launch asks the running instance for another window
+    /// instead of starting a competing engine. `None` in server-only mode.
+    window_hook: Option<WindowHook>,
 }
+
+/// Callback the window shell installs so a second launch can ask for another window.
+pub type WindowHook = Arc<dyn Fn(Option<String>) + Send + Sync>;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -68,6 +76,21 @@ impl Config {
     }
 }
 
+/// `base` with the page a CLI argument asked for attached as `?open=`, which `boot()` in `app.js`
+/// turns into the first tab.
+pub fn open_url(base: &str, target: Option<&str>) -> String {
+    let Some(target) = target else {
+        return base.to_string();
+    };
+    match url::Url::parse(base) {
+        Ok(mut parsed) => {
+            parsed.query_pairs_mut().append_pair("open", target);
+            parsed.to_string()
+        }
+        Err(_) => base.to_string(),
+    }
+}
+
 /// Windows installs the binary under `%ProgramFiles%`, so the working directory is read-only;
 /// user data belongs in `%APPDATA%\Rush`. Portable builds on other systems keep `./data`.
 fn default_data_dir() -> PathBuf {
@@ -78,6 +101,12 @@ fn default_data_dir() -> PathBuf {
         }
     }
     PathBuf::from("data")
+}
+
+#[derive(Deserialize)]
+struct WindowPayload {
+    #[serde(default)]
+    url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +125,17 @@ struct OkResponse {
 struct BookmarkResponse {
     ok: bool,
     bookmark: Entry,
+}
+
+async fn request_window(
+    State(state): State<AppState>,
+    body: Option<Json<WindowPayload>>,
+) -> StatusCode {
+    let Some(hook) = state.window_hook.clone() else {
+        return StatusCode::NOT_IMPLEMENTED;
+    };
+    hook(body.and_then(|Json(payload)| payload.url));
+    StatusCode::ACCEPTED
 }
 
 async fn health() -> impl IntoResponse {
@@ -144,11 +184,7 @@ async fn create_bookmark(
         return StatusCode::BAD_REQUEST.into_response();
     }
     let bookmark = state.store.add_bookmark(payload.url, payload.title);
-    Json(BookmarkResponse {
-        ok: true,
-        bookmark,
-    })
-    .into_response()
+    Json(BookmarkResponse { ok: true, bookmark }).into_response()
 }
 
 async fn drop_bookmark(State(state): State<AppState>, Path(id): Path<u64>) -> impl IntoResponse {
@@ -206,6 +242,7 @@ async fn asset(State(state): State<AppState>, OriginalUri(uri): OriginalUri) -> 
 fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .route("/window", post(request_window))
         .route("/page", get(proxy::page))
         .route("/favicon", get(proxy::favicon))
         .route(
@@ -233,9 +270,23 @@ pub async fn serve_with<F>(cfg: Config, ready: F) -> std::io::Result<()>
 where
     F: FnOnce(SocketAddr),
 {
+    serve_with_window(cfg, ready, None).await
+}
+
+/// As [`serve_with`], plus a hook that the window shell installs so `POST /api/window` can ask
+/// for another window.
+pub async fn serve_with_window<F>(
+    cfg: Config,
+    ready: F,
+    window_hook: Option<WindowHook>,
+) -> std::io::Result<()>
+where
+    F: FnOnce(SocketAddr),
+{
     let state = AppState {
         store: Arc::new(Store::load(cfg.data_dir.clone())),
         static_dir: cfg.static_dir.clone(),
+        window_hook,
     };
     let app = router(state);
     let addr = SocketAddr::new(cfg.host, cfg.port);
@@ -268,16 +319,56 @@ pub fn start_background(cfg: Config) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Like [`start_background`], but reports the bound address (or the bind error) through a
+/// channel so the desktop window knows which URL to load before it paints.
+pub fn start_background_with(
+    cfg: Config,
+    window_hook: Option<WindowHook>,
+) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<SocketAddr>>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("rush-server".into())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            };
+            let ready = {
+                let tx = tx.clone();
+                move |addr| {
+                    let _ = tx.send(Ok(addr));
+                }
+            };
+            if let Err(e) = runtime.block_on(serve_with_window(cfg, ready, window_hook)) {
+                let _ = tx.send(Err(e));
+            }
+        })?;
+    Ok(rx)
+}
+
 /// C entry point for the iOS wrapper. Returns 0 on success, -1 when the thread cannot start.
 ///
 /// # Safety
 /// `data_dir` must be null or a valid NUL-terminated C string.
 #[no_mangle]
-pub unsafe extern "C" fn rush_start_server(port: u16, data_dir: *const std::os::raw::c_char) -> i32 {
+pub unsafe extern "C" fn rush_start_server(
+    port: u16,
+    data_dir: *const std::os::raw::c_char,
+) -> i32 {
     let dir = if data_dir.is_null() {
         PathBuf::from("data")
     } else {
-        PathBuf::from(std::ffi::CStr::from_ptr(data_dir).to_string_lossy().into_owned())
+        PathBuf::from(
+            std::ffi::CStr::from_ptr(data_dir)
+                .to_string_lossy()
+                .into_owned(),
+        )
     };
     let cfg = Config {
         host: IpAddr::V4(Ipv4Addr::LOCALHOST),

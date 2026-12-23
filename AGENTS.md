@@ -1,16 +1,23 @@
 # AGENTS.md
 
-Rush is a small web browser shell: a Rust/Axum backend that proxies pages, plus a dependency-free
-frontend (HTML/CSS/JS, no build step).
+Rush is a small web browser: a Rust/Axum engine that proxies pages, a dependency-free frontend
+(HTML/CSS/JS, no build step), and a native window (tao + wry) hosting that UI in the system webview.
 
 ## Commands
 
 ```bash
-cargo build                 # debug build
+cargo build                 # debug build, with the window (needs GTK/WebKit on Linux)
+cargo build --no-default-features   # headless engine only, no GTK/WebKit
 cargo build --release       # optimized build
 PORT=12000 cargo run        # run (data/ and static/ are resolved from the cwd)
+cargo run -- --headless     # engine only, no window (same as RUSH_HEADLESS=1)
 ./run.sh                    # build release + run on $PORT (default 12000)
 ```
+
+Linux needs the webview dev packages: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev`.
+The window cannot be pixel-tested in a bare container: WebKitGTK renders nothing under Xvfb, so
+verify behaviour through `xwininfo`/`wmctrl` (window titles track the page title) or by adding a
+temporary `with_ipc_handler` probe that dumps `document.body.innerText`.
 
 There is no test suite yet. Verify changes by hand against a running server:
 
@@ -24,8 +31,15 @@ curl "localhost:12000/api/page?url=http%3A%2F%2F127.0.0.1%2F"   # must be reject
 
 - `src/lib.rs` — Axum router, embedded `static/` assets (rust-embed), `serve()`, `start_background()`,
   the C entry point `rush_start_server()` for iOS and the JNI entry point for Android.
-- `src/main.rs` — desktop binary: logging, `Config::from_env()`, `serve_with()`; `--open` (or
-  `RUSH_OPEN=1`) launches the system browser once the socket is bound.
+- `src/main.rs` — desktop app: logging (stderr, or `%APPDATA%\Rush\rush.log` on Windows because the
+  exe has no console), `Config::from_env()`, and two modes. Default: start the engine on a background
+  thread and show the window. `--headless`/`RUSH_HEADLESS=1`: engine only, optionally `--open` to
+  launch the system browser. A positional argument (`rush-browser example.com`) becomes the first
+  tab, delivered to the UI as `?open=` (handled in `boot()` in `app.js`).
+- `src/gui.rs` — the window shell (tao + wry). One process owns the engine and every window; a
+  second launch asks the running instance for a window via `POST /api/window` and exits, so windows
+  never become competing writers of `history.json`. The event loop ends the process when the last
+  window closes (`EventLoop::run` returns `!`, so `gui::run` only ever returns `Err`).
 - `src/proxy.rs` — URL validation (no private/loopback targets, manual redirects), HTML rewriting
   (`<base>` injection, CSP meta stripping, click/submit shim), themed error page, favicon fetch + cache.
 - `src/store.rs` — JSON persistence in `history.json` and `bookmarks.json`, under `RUSH_DATA_DIR`.
@@ -38,6 +52,8 @@ curl "localhost:12000/api/page?url=http%3A%2F%2F127.0.0.1%2F"   # must be reject
 - `scripts/build-pages.sh` — assembles `_site/` for the GitHub Pages demo.
 - `scripts/make-icon.py` — regenerates `installer/windows/rush.ico` (pure Python, no Pillow).
 - `installer/windows/rush.nsi` — NSIS installer used by CI for the Windows x64/arm64 setup exes.
+- `installer/linux/rush.desktop` + `rush.png` — desktop entry and icon shipped inside the Linux tarball.
+- `scripts/make-macos-app.sh` — builds `Rush.app` (Info.plist, ad-hoc signature) around the binary.
 - `build.rs` — embeds the icon and version resource into `rush-browser.exe` on Windows only.
 - `.github/workflows/build.yml` — desktop matrix (7 targets), Android APK, unsigned iOS `.app`,
   Pages deployment, and tagged releases.
@@ -45,8 +61,9 @@ curl "localhost:12000/api/page?url=http%3A%2F%2F127.0.0.1%2F"   # must be reject
 ## Building every platform
 
 ```bash
-cargo build --release                       # host desktop binary
-cargo build --release --lib                 # cdylib + staticlib (mobile wrappers link these)
+cargo build --release                       # host app (window)
+cargo build --release --no-default-features # engine only; used for musl, ARM and mobile builds
+cargo build --release --lib --no-default-features  # cdylib + staticlib (mobile wrappers link these)
 
 # Android
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
@@ -78,8 +95,8 @@ makensis -DVERSION=0.1.1 -DARCH=x64 -DPAYLOAD=target/release \
 
 The installer is per-machine (`$PROGRAMFILES64\Rush`), so anything it writes has to stay out of the
 install directory: user data lives in `%APPDATA%\Rush` (see `default_data_dir()` in `src/lib.rs`)
-and the server binds loopback only, which also avoids the Windows Firewall prompt. Shortcuts pass
-`--open` so the browser opens on click.
+and the server binds loopback only, which also avoids the Windows Firewall prompt. Shortcuts launch
+the exe with no arguments, which opens the Rush window directly (no `--open`, no system browser).
 
 Verify the installer without a Windows machine, using a wine prefix that has i386 support:
 
@@ -90,6 +107,10 @@ ls "$WINEPREFIX/drive_c/Program Files/Rush"     # rush-browser.exe + uninstall.e
 grep -i rushbrowser "$WINEPREFIX/system.reg"    # uninstall, App Paths and Software\Rush entries
 wine "C:\Program Files\Rush\uninstall.exe" /S  # removes files, shortcuts and registry keys
 ```
+
+Cross targets (musl, aarch64-linux) and the mobile builds pass `--no-default-features`: WebKitGTK is
+a system library, so a cross build would need a full ARM sysroot. Those artifacts are engine-only
+and run with `--headless`. The macOS job wraps each binary in `Rush.app` (`dist/*.app.zip`).
 
 macOS runners are the bottleneck: the `apple` job can sit queued for 15 minutes and then be
 cancelled for lack of capacity. Rerun the failed job (`gh run rerun <id> --failed`) until a runner

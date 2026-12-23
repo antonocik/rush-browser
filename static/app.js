@@ -1090,7 +1090,10 @@ async function boot() {
   renderBookmarkPanel();
   updateStar();
 
-  createTab({ focus: false });
+  // The desktop shell passes a URL on the command line (`rush-browser example.com`) as
+  // `?open=`, so the first tab starts on the requested page.
+  const requested = new URLSearchParams(location.search).get("open");
+  createTab({ focus: false, url: requested || undefined });
   setInterval(updateClocks, 15000);
   wireFrameNotice();
 

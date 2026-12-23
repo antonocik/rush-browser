@@ -36,6 +36,7 @@ ShowUninstDetails show
 !define EXE "rush-browser.exe"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RushBrowser"
 !define APPKEY "Software\Rush"
+; 0.1.1 offered to start Rush at login; the uninstaller still clears that value.
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
 Name "${APPNAME} ${VERSION}"
@@ -56,7 +57,6 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "${PUBLISHER}"
 !define MUI_UNICON "${ICONFILE}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_PARAMETERS "--open"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -73,8 +73,6 @@ LangString DESC_Core      ${LANG_INDONESIAN} "Mesin Rust dan antarmuka Rush. Waj
 LangString DESC_Core      ${LANG_ENGLISH}    "The Rush engine and UI. Required."
 LangString DESC_Desktop   ${LANG_INDONESIAN} "Tambahkan ikon Rush Browser di desktop."
 LangString DESC_Desktop   ${LANG_ENGLISH}    "Add a Rush Browser icon to the desktop."
-LangString DESC_Autostart ${LANG_INDONESIAN} "Jalankan server Rush setiap kali Windows masuk."
-LangString DESC_Autostart ${LANG_ENGLISH}    "Start the Rush server every time Windows logs in."
 LangString UNINST_DATA    ${LANG_INDONESIAN} "Hapus juga riwayat dan markah di %APPDATA%\Rush?$\r$\n$\r$\nPilih Tidak bila ingin menyimpannya untuk pemasangan berikutnya."
 LangString UNINST_DATA    ${LANG_ENGLISH}    "Delete history and bookmarks in %APPDATA%\Rush as well?$\r$\n$\r$\nChoose No to keep them for a later install."
 
@@ -96,7 +94,7 @@ Section "Rush Browser (wajib)" SecCore
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Rush"
-  CreateShortCut "$SMPROGRAMS\Rush\Rush Browser.lnk" "$INSTDIR\${EXE}" "--open" "$INSTDIR\${EXE}" 0
+  CreateShortCut "$SMPROGRAMS\Rush\Rush Browser.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
   CreateShortCut "$SMPROGRAMS\Rush\Uninstall Rush.lnk" "$INSTDIR\uninstall.exe"
 
   ; Lets `rush-browser` be typed into Win+R and the Run dialog.
@@ -119,17 +117,12 @@ SectionEnd
 
 Section "Pintasan desktop" SecDesktop
   SetShellVarContext all
-  CreateShortCut "$DESKTOP\Rush Browser.lnk" "$INSTDIR\${EXE}" "--open" "$INSTDIR\${EXE}" 0
-SectionEnd
-
-Section /o "Jalankan saat Windows masuk" SecAutostart
-  WriteRegStr HKCU "${RUNKEY}" "RushBrowser" '"$INSTDIR\${EXE}"'
+  CreateShortCut "$DESKTOP\Rush Browser.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_Core)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} $(DESC_Desktop)
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} $(DESC_Autostart)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"

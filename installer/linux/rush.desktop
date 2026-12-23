@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rush Browser
+GenericName=Web Browser
+Comment=Peramban kecil dengan mesin Rust
+Exec=rush-browser %U
+Icon=rush
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+StartupNotify=true
+StartupWMClass=rush-browser
