@@ -35,21 +35,49 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Self {
-        let data_dir =
-            PathBuf::from(std::env::var("RUSH_DATA_DIR").unwrap_or_else(|_| "data".into()));
+        let data_dir = std::env::var_os("RUSH_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(default_data_dir);
         let static_dir: PathBuf =
             PathBuf::from(std::env::var("RUSH_STATIC_DIR").unwrap_or_else(|_| "static".into()));
         let port = std::env::var("PORT")
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(12000);
+        let host = std::env::var("RUSH_HOST")
+            .ok()
+            .and_then(|h| h.parse().ok())
+            .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
         Self {
-            host: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            host,
             port,
             data_dir,
             static_dir: static_dir.is_dir().then_some(static_dir),
         }
     }
+
+    pub fn url(&self) -> String {
+        let host = if self.host.is_unspecified() {
+            "127.0.0.1".to_string()
+        } else if self.host.is_ipv6() {
+            format!("[{}]", self.host)
+        } else {
+            self.host.to_string()
+        };
+        format!("http://{host}:{}", self.port)
+    }
+}
+
+/// Windows installs the binary under `%ProgramFiles%`, so the working directory is read-only;
+/// user data belongs in `%APPDATA%\Rush`. Portable builds on other systems keep `./data`.
+fn default_data_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        if !appdata.is_empty() {
+            return PathBuf::from(appdata).join("Rush");
+        }
+    }
+    PathBuf::from("data")
 }
 
 #[derive(Deserialize)]
@@ -197,6 +225,14 @@ fn router(state: AppState) -> Router {
 }
 
 pub async fn serve(cfg: Config) -> std::io::Result<()> {
+    serve_with(cfg, |_| {}).await
+}
+
+/// Binds the configured address, reports it through `ready`, then serves forever.
+pub async fn serve_with<F>(cfg: Config, ready: F) -> std::io::Result<()>
+where
+    F: FnOnce(SocketAddr),
+{
     let state = AppState {
         store: Arc::new(Store::load(cfg.data_dir.clone())),
         static_dir: cfg.static_dir.clone(),
@@ -204,7 +240,9 @@ pub async fn serve(cfg: Config) -> std::io::Result<()> {
     let app = router(state);
     let addr = SocketAddr::new(cfg.host, cfg.port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("Rush berjalan di http://{addr}");
+    let local = listener.local_addr().unwrap_or(addr);
+    tracing::info!("Rush berjalan di http://{local}");
+    ready(local);
     axum::serve(listener, app).await
 }
 

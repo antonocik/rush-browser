@@ -72,12 +72,28 @@ jobs:
             tar -czf "$name.tar.gz" "$name"
           fi
 
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis --no-progress -y | Out-Null
+          $version = (Get-Content Cargo.toml | Select-String '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $arch = if ("${{ matrix.target }}" -like "aarch64*") { "arm64" } else { "x64" }
+          $out = Join-Path $PWD "dist/rush-$version-windows-$arch-setup.exe"
+          $payload = (Resolve-Path "target/${{ matrix.target }}/release").Path
+          & "C:\Program Files (x86)\NSIS\makensis.exe" `
+            "/DVERSION=$version" "/DARCH=$arch" "/DPAYLOAD=$payload" `
+            "/DOUTFILE=$out" "/DICONFILE=$(Join-Path $PWD 'installer/windows/rush.ico')" `
+            installer/windows/rush.nsi
+          if (-not (Test-Path $out)) { throw "pemasang tidak terbentuk" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: rush-${{ matrix.target }}
           path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*-setup.exe
           if-no-files-found: error
 
   apple:
@@ -261,4 +277,5 @@ jobs:
           files: |
             dist/**/*.tar.gz
             dist/**/*.zip
+            dist/**/*.exe
             dist/**/*.apk

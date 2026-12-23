@@ -1,6 +1,6 @@
 [package]
 name = "rush-browser"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Rush — a small, fast browser shell powered by Rust"
 
@@ -22,6 +22,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.34"
 
 [profile.release]
 opt-level = 2

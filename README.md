@@ -33,15 +33,23 @@ Butuh Rust (stable) — pasang lewat <https://rustup.rs> bila belum ada.
 ```bash
 cargo run --release
 # lalu buka http://localhost:12000
+
+cargo run --release -- --open   # sekalian membuka peramban sistem
 ```
+
+Mesin hanya mendengarkan di `127.0.0.1`, jadi tidak ada permintaan izin firewall Windows dan proksi
+tidak terbuka ke jaringan lokal. Setel `RUSH_HOST=0.0.0.0` bila memang ingin diakses dari perangkat
+lain.
 
 Variabel lingkungan yang dikenal:
 
 | Variabel | Default | Keterangan |
 | --- | --- | --- |
 | `PORT` | `12000` | Port HTTP |
-| `RUSH_DATA_DIR` | `data` | Lokasi `history.json` dan `bookmarks.json` |
+| `RUSH_HOST` | `127.0.0.1` | Alamat dengar; `0.0.0.0` membuka akses jaringan |
+| `RUSH_DATA_DIR` | `data` (`%APPDATA%\Rush` di Windows) | Lokasi `history.json` dan `bookmarks.json` |
 | `RUSH_STATIC_DIR` | `static` | Lokasi berkas antarmuka (aset tertanam dipakai bila tidak ada) |
+| `RUSH_OPEN` | — | `1` sama dengan argumen `--open` |
 
 ## API
 
@@ -83,12 +91,12 @@ antarmuka dimuat dari `127.0.0.1`.
 | Linux x86_64 | `x86_64-unknown-linux-gnu` | `rush-browser` |
 | Linux x86_64 (statis) | `x86_64-unknown-linux-musl` | `rush-browser` |
 | Linux arm64 | `aarch64-unknown-linux-gnu` | `rush-browser` |
-| Windows x86_64 | `x86_64-pc-windows-msvc` | `rush-browser.exe` |
-| Windows arm64 | `aarch64-pc-windows-msvc` | `rush-browser.exe` |
+| Windows x86_64 | `x86_64-pc-windows-msvc` | `rush-browser.exe` + pemasang |
+| Windows arm64 | `aarch64-pc-windows-msvc` | `rush-browser.exe` + pemasang |
 | macOS Apple Silicon | `aarch64-apple-darwin` | `rush-browser` |
 | macOS Intel | `x86_64-apple-darwin` | `rush-browser` |
-| Android 7+ | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `rush-0.1.0-android.apk` |
-| iOS 15+ | `aarch64-apple-ios` | `rush-0.1.0-ios-unsigned.zip` |
+| Android 7+ | `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | `rush-0.1.1-android.apk` |
+| iOS 15+ | `aarch64-apple-ios` | `rush-0.1.1-ios-unsigned.zip` |
 
 Semua keluaran itu dibangun otomatis oleh `.github/workflows/build.yml` dan tersedia sebagai
 artifact setiap kali ada push.
@@ -99,18 +107,57 @@ Keluaran terbaru ada di [Releases](https://github.com/antonocik/rush-browser/rel
 
 | Berkas | Untuk |
 | --- | --- |
-| `rush-0.1.0-x86_64-unknown-linux-gnu.tar.gz` | Linux x86_64 |
-| `rush-0.1.0-x86_64-unknown-linux-musl.tar.gz` | Linux statis (Alpine, container) |
-| `rush-0.1.0-aarch64-unknown-linux-gnu.tar.gz` | Linux arm64 |
-| `rush-0.1.0-x86_64-pc-windows-msvc.zip` | Windows x64 |
-| `rush-0.1.0-aarch64-pc-windows-msvc.zip` | Windows on ARM |
-| `rush-0.1.0-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
-| `rush-0.1.0-x86_64-apple-darwin.tar.gz` | macOS Intel |
-| `rush-0.1.0-android.apk` | Android 7+ (ditandatangani kunci debug) |
-| `rush-0.1.0-ios-unsigned.zip` | iOS 15+, `Rush.app` tanpa tanda tangan |
+| `rush-0.1.1-x86_64-unknown-linux-gnu.tar.gz` | Linux x86_64 |
+| `rush-0.1.1-x86_64-unknown-linux-musl.tar.gz` | Linux statis (Alpine, container) |
+| `rush-0.1.1-aarch64-unknown-linux-gnu.tar.gz` | Linux arm64 |
+| `rush-0.1.1-windows-x64-setup.exe` | Windows x64 — pemasang, paling praktis |
+| `rush-0.1.1-windows-arm64-setup.exe` | Windows on ARM — pemasang |
+| `rush-0.1.1-x86_64-pc-windows-msvc.zip` | Windows x64 — portabel (tanpa pemasangan) |
+| `rush-0.1.1-aarch64-pc-windows-msvc.zip` | Windows on ARM — portabel |
+| `rush-0.1.1-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
+| `rush-0.1.1-x86_64-apple-darwin.tar.gz` | macOS Intel |
+| `rush-0.1.1-android.apk` | Android 7+ (ditandatangani kunci debug) |
+| `rush-0.1.1-ios-unsigned.zip` | iOS 15+, `Rush.app` tanpa tanda tangan |
 
 Push tag `v*` tidak membangun ulang: job `release` mengambil artifact dari build hijau terakhir lalu
 melampirkannya ke Release.
+
+### Windows
+
+Unduh `rush-<versi>-windows-x64-setup.exe` (atau `-arm64-setup.exe` untuk Windows on ARM) dari
+halaman Releases, lalu jalankan. Pemasangnya NSIS dan bekerja per-mesin:
+
+- Berkas dipasang di `C:\Program Files\Rush`, lalu terdaftar di **Aplikasi & fitur** dengan versi,
+  ikon, dan tombol copot pemasangan.
+- Pintasan **Start Menu** selalu dibuat dan menerima argumen `--open`, jadi sekali klik langsung
+  membuka peramban sistem ke antarmuka Rush. Pintasan desktop dan autostart bersifat pilihan.
+- Proses `rush-browser.exe` yang masih berjalan dimatikan lebih dulu, sehingga pemasangan ulang di
+  atas versi lama tidak gagal karena berkas terkunci.
+- `rush-browser.exe` didaftarkan di App Paths, jadi bisa dijalankan dari Win+R.
+- Riwayat dan markah tinggal di `%APPDATA%\Rush`, bukan di folder pemasangan yang hanya-baca.
+  Saat mencopot pemasangan, data itu ditanyakan lebih dulu dan secara default dipertahankan.
+
+```powershell
+# pemasangan senyap: hanya komponen wajib, tanpa pintasan desktop, tanpa menjalankan aplikasi
+.\rush-0.1.1-windows-x64-setup.exe /S
+
+# mencopot pemasangan tanpa dialog; data di %APPDATA%\Rush tetap disimpan
+& "$env:ProgramFiles\Rush\uninstall.exe" /S
+```
+
+Membangun pemasangnya sendiri butuh [NSIS](https://nsis.sourceforge.io) (`choco install nsis`):
+
+```powershell
+cargo build --release --bin rush-browser
+$version = (Get-Content Cargo.toml | Select-String '^version = "(.*)"' |
+  Select-Object -First 1).Matches.Groups[1].Value
+& "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" `
+  /DARCH=x64 /DPAYLOAD=target\release /DOUTFILE=dist\rush-setup.exe installer\windows\rush.nsi
+```
+
+Ikon aplikasi di `installer/windows/rush.ico` dihasilkan oleh `scripts/make-icon.py` dan ikut
+tertanam di `rush-browser.exe` lewat `build.rs`, jadi Explorer, pintasan, dan kotak properti berkas
+menampilkan versi serta ikon yang sama.
 
 ### Android
 
